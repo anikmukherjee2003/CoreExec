@@ -23,36 +23,6 @@ Each variant runs warm-ups followed by measured samples using steady_clock. CSV 
 - Counter trials use the same increments per task in both layouts. Timing includes allocation, initialization, scheduling and summing counters. Validate the total against workers times increments. Compare adjacent time divided by separated time **within** a worker count. Total work grows with worker count. Short tasks may not overlap.
 - Scheduling submits a batch of tasks returning one and retrieves every future. Validate their sum. Tasks/s and ns/task measure end-to-end batch throughput and amortized cost, including futures and queueing. Use `scheduling --size 1` for submit-to-result latency. Pool construction and destruction are excluded throughout. Non-applicable speedup and throughput fields are blank.
 
-## Scheduler comparisons
-
-The original four studies accept `--scheduler fifo` or `--scheduler stealing`. Their CSVs retain the original fields and append scheduler. Use `scripts/plot.py` for these files. For the paired study, use a fresh output directory and the separate comparison renderer.
-
-```sh
-build-release/coreexec benchmark --compare-schedulers --threads 1,2,4,8,12 --size 64,256 --tile 32 --chunk 1024 --warmup 2 --repeat 9 --output results/local/paired.csv
-python3 scripts/compare.py results/local/paired.csv --out results/local/paired
-```
-
-The comparison runs both policies, each with timing off and on. It rejects an additional `--scheduler`. The default file is `results/comparison.csv`. For individual diagnostic runs, `irregular` and `task-graph` accept a single scheduler and always enable timing. Supply `--output` to save those rows. The comparison renderer expects a complete paired file.
-
-For each size N (3 to 1024, default 128), both policies run identical inputs. Standalone irregular and graph studies allow up to 100,000 nodes or tasks. The synthetic work unit is an unsigned 64-bit loop with a dependency between iterations. K is `--chunk`, default 1024, at most one million. The CSV grain field records the applicable unit below.
-
-| Workload | Size and partitioning |
-| --- | --- |
-| matrix | N square, eight rows per task, naive then selected tiles. The row chunk can truncate a tile. |
-| reduction | N × 4096 integers, 16,384 elements per chunk with a possible shorter tail |
-| tiny, uniform, large | N tasks, respectively 1, K or 32K iterations per task |
-| producers | Four external producers share N tasks of K iterations. A common gate opens after all four launches. Includes launch, synchronization and joining. The OS determines actual overlap. |
-| irregular | A pool task submits N local children. Every seventeenth child starting at zero costs 16K iterations, others cost K. The parent counts as a scheduled task. |
-| chain, fork_join, wide, staged | N nodes of K iterations. Respectively a chain, a root and join around N−2 siblings, independent nodes and layers of eight with two previous-layer inputs per node. A final layer can be partial. |
-
-Each row uses a fresh pool reused for all its iterations. Timed work includes dispatch, execution and collecting results. Graph construction is outside the timer. Graph validation and coordinator handoffs are timed. The serial graph baseline runs the same node bodies in index order, including the same atomic prerequisite and completion operations. It omits graph management and dispatch. Every trial compares all outputs or the sum with the expected result. Graph runs also check node status and completion. Producer threads and graph coordination are additional to the configured workers.
-
-The median, MAD, speedup, efficiency and tasks/s use measured iterations only. Tasks/s divides accepted tasks per trial by median seconds. Per-worker counts (space-separated), steals, failed probes and peak occupancy cover the entire pool lifetime including warm-ups. Latency is the mean queue delay in nanoseconds across all completed tasks. Utilization divides total invocation wall time by workers times elapsed time from before warm-up through validation and shutdown. This is a worker occupancy estimate, not CPU utilization. Timing-off rows leave these two fields blank. The CLI prints a summary and the CSV holds full metrics.
-
-The four variants rotate in a balanced Latin square across successive workload and worker-count combinations. Over four combinations each variant occupies each position once, and each ordered pair occurs once as immediate neighbors. Within a single combination the samples for each variant still run together. Serial timing precedes the worker sweep. Order effects and host noise remain possible.
-
-The renderer requires a complete comparison for each workload and worker count. It verifies consistent environment, repetitions, warm-ups and serial baselines, checks counts and timing fields, and recomputes throughput, speedup and efficiency. It plots FIFO median divided by stealing median with clocks off, then timing-off divided by timing-on for each policy. See [historical scheduler results](schedulers.md).
-
 ## Optional profiling
 
 ```sh

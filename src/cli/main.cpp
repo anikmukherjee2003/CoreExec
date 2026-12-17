@@ -14,20 +14,15 @@ constexpr auto help = R"(Usage: coreexec COMMAND [OPTIONS]
   reduction     sum integers (default 1000000 elements)
   false-sharing compare counters (default 500000 increments per task)
   scheduling    measure minimal tasks (default 2000 tasks)
-  irregular     skewed, worker-generated tasks (default 128 tasks)
-  task-graph    chain, fork-join, wide and staged DAGs (default 128 nodes)
-  benchmark     run the original four studies or compare schedulers
+  benchmark     run all four studies
 
   --threads N[,N...]   workers, 1..256 (benchmark sweeps up to 4 by default)
-  --scheduler NAME     fifo (default) or stealing
-  --compare-schedulers benchmark only, paired workloads and timing overhead
   --size N[,N...]      override size for every selected study
   --repeat N           measured iterations (5)
   --warmup N           unmeasured iterations (1, zero allowed)
   --output PATH        CSV destination (benchmark defaults to results/run.csv)
   --tile N[,N...]      matrix block widths (32, benchmark 8,16,32,64)
-  --chunk N            rows or elements per task, or compute steps in
-                       irregular, task-graph and comparison studies (1024)
+  --chunk N            rows per task or reduction elements per task
   --rows M --inner K --cols N    matrix only, override individual dimensions
   --help               print this help
 )";
@@ -69,9 +64,8 @@ int main(int argc, char **argv) {
         }
         const bool all = c.command == "benchmark", matrix = c.command == "matrix",
                    reduction = c.command == "reduction";
-        const bool custom = c.command == "irregular" || c.command == "task-graph";
         if (!all && !matrix && !reduction && c.command != "false-sharing" &&
-            c.command != "scheduling" && !custom)
+            c.command != "scheduling")
             throw std::invalid_argument("unknown command or invalid info arguments");
         auto workers = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
         if (all) {
@@ -83,25 +77,14 @@ int main(int argc, char **argv) {
             c.tiles = {32};
         c.threads.push_back(workers);
         std::set<std::string> seen;
-        for (int i = 2; i < argc;) {
-            std::string key = argv[i++];
-            if (!seen.insert(key).second)
-                throw std::invalid_argument("duplicate option " + key);
-            if (all && key == "--compare-schedulers") {
-                c.compare = true;
-                continue;
-            }
-            if (i >= argc)
+        for (int i = 2; i < argc; i += 2) {
+            std::string key = argv[i];
+            if (i + 1 >= argc || !seen.insert(key).second)
                 throw std::invalid_argument("missing value or duplicate option " + key);
-            std::string value = argv[i++];
+            std::string value = argv[i + 1];
             if (value.empty() || value.rfind("--", 0) == 0)
                 throw std::invalid_argument("missing value for " + key);
-            if (key == "--scheduler") {
-                if (value == "stealing")
-                    c.scheduler = coreexec::SchedulerType::WorkStealing;
-                else if (value != "fifo")
-                    throw std::invalid_argument("expected fifo or stealing");
-            } else if (key == "--threads")
+            if (key == "--threads")
                 c.threads = list(value);
             else if (key == "--size")
                 c.sizes = list(value);
@@ -113,7 +96,7 @@ int main(int argc, char **argv) {
                 c.output = value;
             else if (key == "--tile" && (matrix || all))
                 c.tiles = list(value);
-            else if (key == "--chunk" && (matrix || all || reduction || custom))
+            else if (key == "--chunk" && (matrix || all || reduction))
                 c.chunk = number(value);
             else if (key == "--rows" && matrix)
                 c.rows = number(value);
@@ -127,14 +110,7 @@ int main(int argc, char **argv) {
         if (*std::max_element(c.threads.begin(), c.threads.end()) > 256 || c.repeat > 100000 ||
             c.warmup > 100000)
             throw std::invalid_argument("maximum 256 workers and 100000 iterations");
-        if (c.compare && seen.count("--scheduler"))
-            throw std::invalid_argument("choose comparison or a single scheduler");
-        if (c.compare && !seen.count("--output"))
-            c.output = "results/comparison.csv";
-        if (custom || c.compare)
-            bench::compare(c);
-        else
-            bench::run(c);
+        bench::run(c);
     } catch (const std::exception &e) {
         std::cerr << "coreexec: " << e.what() << ". See --help\n";
         return 1;

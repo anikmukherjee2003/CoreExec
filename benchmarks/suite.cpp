@@ -41,7 +41,7 @@ struct Report {
     std::string host = environment();
     explicit Report(const Config &c) : cfg(c) {
         csv << "study,variant,size,rows,inner,cols,threads,tile,chunk,warmup,repeat,median_ms,mad_"
-               "ms,speedup,efficiency,tasks_s,ns_task,environment,scheduler\n";
+               "ms,speedup,efficiency,tasks_s,ns_task,environment\n";
         std::cout << host << "\n";
     }
     void row(std::string study, std::string name, Size n, Size workers, Timing t, double base = 0,
@@ -72,9 +72,7 @@ struct Report {
                 csv << '"';
             csv << ch;
         }
-        csv << "\","
-            << (name == "serial" || name == "blocked" ? "serial" : scheduler_name(cfg.scheduler))
-            << '\n';
+        csv << "\"\n";
         std::cout << study << " " << name;
         if (study == "matrix")
             std::cout << " shape=" << (cfg.rows ? cfg.rows : n) << 'x'
@@ -128,7 +126,7 @@ void matrix(Report &r, Size n) {
         r.row("matrix", "blocked", n, 1, t, t.median_ms, tile);
     }
     for (auto w : c.threads) {
-        ThreadPool pool(w, c.scheduler);
+        ThreadPool pool(w);
         auto grain = c.chunk ? c.chunk : 1 + (m - 1) / w;
         r.row("matrix", "parallel", n, w, test(&pool, 0, grain), serial.median_ms, 0, grain);
         for (Size i = 0; i < c.tiles.size(); ++i)
@@ -148,10 +146,19 @@ void reduction(Report &r, Size n) {
     const std::int64_t expected = static_cast<std::int64_t>(n - n % 101) + tail * (tail - 99) / 2;
     auto check = [&](auto v) { return v == expected; };
     const auto &c = r.cfg;
-    auto serial = measure(c.warmup, c.repeat, [&] { return serial_sum(data); }, check);
+    auto serial = measure(
+        c.warmup, c.repeat,
+        [&] {
+#if defined(__GNUC__) || defined(__clang__)
+            // Prevent whole-program optimizers from reusing a prior sum.
+            __asm__ __volatile__("" : : "r"(data.data()) : "memory");
+#endif
+            return sum(data);
+        },
+        check);
     r.row("reduction", "serial", n, 1, serial, serial.median_ms);
     for (auto w : c.threads) {
-        ThreadPool pool(w, c.scheduler);
+        ThreadPool pool(w);
         auto grain = c.chunk ? c.chunk : 1 + (n - 1) / (4 * w);
         auto timing = measure(c.warmup, c.repeat, [&] { return sum(pool, data, grain); }, check);
         r.row("reduction", "parallel", n, w, timing, serial.median_ms, 0, grain);
@@ -160,7 +167,7 @@ void reduction(Report &r, Size n) {
 
 void counters(Report &r, Size n) {
     for (auto w : r.cfg.threads) {
-        ThreadPool pool(w, r.cfg.scheduler);
+        ThreadPool pool(w);
         for (bool padded : {false, true}) {
             auto t = measure(
                 r.cfg.warmup, r.cfg.repeat, [&] { return count_updates(pool, n, padded); },
@@ -174,7 +181,7 @@ void scheduling(Report &r, Size n) {
     if (n > 1000000)
         throw std::invalid_argument("maximum 1000000 scheduling tasks");
     for (auto w : r.cfg.threads) {
-        ThreadPool pool(w, r.cfg.scheduler);
+        ThreadPool pool(w);
         std::vector<std::future<int>> results;
         results.reserve(n);
         auto t = measure(
@@ -209,16 +216,12 @@ void run(const Config &c) {
     study("reduction", 1000000, reduction);
     study("false-sharing", 500000, counters);
     study("scheduling", 2000, scheduling);
-    save(c, report.csv.str());
-}
-
-void save(const Config &c, const std::string &csv) {
     if (!c.output.empty()) {
         auto dir = std::filesystem::path(c.output).parent_path();
         if (!dir.empty())
             std::filesystem::create_directories(dir);
         std::ofstream file(c.output);
-        file << csv;
+        file << report.csv.str();
         file.close();
         if (!file)
             throw std::runtime_error("cannot write " + c.output);

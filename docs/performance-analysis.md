@@ -1,7 +1,5 @@
 # Reference run
 
-See the [paired scheduler study](schedulers.md) for the extended runtime and the [post-audit baseline](../README.md#baseline-measurements-after-the-v10-audit) for the later FIFO measurements.
-
 These measurements predate the audit changes to matrix output initialization and reduction validation. The commands in the measurement guide repeat the same configurations with the current checks. The extra output writes outside the timer can affect cache state.
 
 The [main sweep](../results/reference/run.csv) contains 42 configurations. The [reduction sweep](../results/reference/sizes.csv) adds 15. Each row records the median and median absolute deviation (MAD) of nine validated samples after two warm-ups. See [commands and methodology](benchmarking.md). All times below are milliseconds.

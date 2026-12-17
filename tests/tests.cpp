@@ -149,71 +149,6 @@ void products() {
     throws<std::invalid_argument>([] { Matrix bad(SIZE_MAX, 2); });
 }
 
-void capacity(SchedulerType scheduler) {
-    std::promise<void> started, release;
-    auto gate = release.get_future();
-    ThreadPool pool(1, scheduler, 1, true);
-    auto active = pool.submit([&] {
-        started.set_value();
-        gate.wait();
-        throws<QueueFull>([&] { pool.submit([] {}); });
-    });
-    started.get_future().wait();
-    auto queued = pool.submit([] { return 17; });
-    throws<QueueFull>([&] { pool.submit([] {}); });
-    release.set_value();
-    active.get();
-    CHECK(queued.get() == 17);
-    pool.submit([] {}).get();
-    pool.shutdown();
-    throws<std::runtime_error>([&] { pool.submit([] {}); });
-    auto s = pool.statistics();
-    CHECK(s.peak_queued == 1 && s.rejected == 3 && s.completed == 3 && s.submitted == 3);
-    CHECK(s.busy_time.count() > 0 && s.scheduling_latency.count() > 0);
-
-    // Hold the only consumer so the capacity boundary is deterministic.
-    std::promise<void> occupied, unblock;
-    auto wait = unblock.get_future();
-    ThreadPool limited(1, scheduler, 7);
-    limited.submit([&] {
-        occupied.set_value();
-        wait.wait();
-    });
-    occupied.get_future().wait();
-    std::atomic<int> ran{0};
-    std::vector<std::thread> senders;
-    for (int j = 0; j < 4; ++j)
-        senders.emplace_back([&] {
-            for (int i = 0; i < 100; ++i) {
-                try {
-                    limited.submit([&] { ++ran; });
-                } catch (const QueueFull &) {
-                }
-            }
-        });
-    for (auto &thread : senders)
-        thread.join();
-    auto saturated = limited.statistics();
-    unblock.set_value();
-    limited.shutdown();
-    CHECK(saturated.queued == 7 && saturated.rejected == 393 && ran == 7);
-    CHECK(limited.statistics().busy_time.count() == 0);
-}
-
-void local_order(SchedulerType scheduler) {
-    std::vector<int> order;
-    ThreadPool pool(1, scheduler);
-    pool.submit([&] {
-            for (int i = 0; i < 4; ++i)
-                pool.submit([&, i] { order.push_back(i); });
-        })
-        .get();
-    pool.shutdown();
-    if (scheduler == SchedulerType::WorkStealing)
-        std::reverse(order.begin(), order.end());
-    CHECK(order == std::vector<int>({0, 1, 2, 3}));
-}
-
 void drain() {
     std::promise<void> started, release;
     auto gate = release.get_future();
@@ -234,106 +169,7 @@ void drain() {
     CHECK(queued.get() == 42 && pool.statistics().completed == 2);
 }
 
-void stealing() {
-    ThreadPool pool(4, SchedulerType::WorkStealing);
-    std::promise<void> release, stolen;
-    auto gate = release.get_future();
-    auto observed = stolen.get_future();
-    auto parent = pool.submit([&] {
-        pool.submit([&] { stolen.set_value(); });
-        gate.wait();
-    });
-    observed.wait();
-    release.set_value();
-    parent.get();
-    CHECK(pool.statistics().steals >= 1);
-    throws<std::domain_error>(
-        [&] { pool.submit([] { throw std::domain_error("stolen"); }).get(); });
-    constexpr int n = 20000;
-    std::vector<std::atomic<int>> seen(n);
-    for (auto &value : seen)
-        value.store(0);
-    std::vector<std::thread> producers;
-    for (int i = 0; i < 4; ++i)
-        producers.emplace_back([&, i] {
-            for (int j = i; j < n; j += 4)
-                pool.submit([&, j] { ++seen[j]; });
-        });
-    for (auto &t : producers)
-        t.join();
-    std::thread closer([&] { pool.shutdown(); });
-    pool.shutdown();
-    closer.join();
-    for (auto &value : seen)
-        CHECK(value == 1);
-    CHECK(pool.statistics().completed == n + 3);
-}
-
-void shutdown_with_children(SchedulerType scheduler) {
-    constexpr int n = 128;
-    std::promise<void> owner_ready, allow_children, queued, drain_queue, release_owner;
-    auto start = allow_children.get_future();
-    auto drain = drain_queue.get_future();
-    auto finish = release_owner.get_future();
-    std::vector<std::future<int>> children(n);
-    std::atomic<int> sequence{0};
-    ThreadPool pool(2, scheduler, n);
-
-    auto owner = pool.submit([&] {
-        owner_ready.set_value();
-        start.wait();
-        for (int i = 0; i < n; ++i)
-            children[i] = pool.submit([&] { return sequence++; });
-        queued.set_value();
-        finish.wait();
-        throws<std::runtime_error>([&] { pool.submit([] {}); });
-    });
-    owner_ready.get_future().wait();
-    auto peer = pool.submit([&] {
-        allow_children.set_value();
-        drain.wait();
-    });
-    queued.get_future().wait();
-    auto before = pool.statistics();
-    auto close = [&] { pool.shutdown(); };
-    auto first = std::async(std::launch::async, close);
-    auto second = std::async(std::launch::async, close);
-
-    // Before closure the queue is full. After closure rejection must take
-    // precedence over capacity, with all previously accepted children intact.
-    std::size_t full = 0;
-    for (;;) {
-        try {
-            pool.submit([] {});
-        } catch (const QueueFull &) {
-            ++full;
-            std::this_thread::yield();
-        } catch (const std::runtime_error &) {
-            break;
-        }
-    }
-    drain_queue.set_value();
-    peer.get();
-    // Keep the owner occupied. Only the peer can take these children.
-    bool ordered = true;
-    for (int i = 0; i < n; ++i)
-        if (children[i].get() != i)
-            ordered = false;
-    release_owner.set_value();
-    owner.get();
-    first.get();
-    second.get();
-    auto after = pool.statistics();
-    CHECK(before.active == 2 && before.queued == n);
-    CHECK(ordered && sequence == n && after.completed == n + 2 && after.submitted == n + 2);
-    CHECK(after.rejected == full + 2 && !after.active && !after.queued);
-    CHECK(after.steals - before.steals == (scheduler == SchedulerType::FIFO ? 0u : n));
-}
-
 void stress() {
-    shutdown_with_children(SchedulerType::FIFO);
-    shutdown_with_children(SchedulerType::WorkStealing);
-    stealing();
     drain();
     ThreadPool pool(6);
     std::atomic<int> count{0};
@@ -349,7 +185,7 @@ void stress() {
     CHECK(count == 40000 && pool.statistics().completed == 40000);
 
     for (int i = 0; i < 30; ++i) {
-        ThreadPool racing(3, i % 2 ? SchedulerType::FIFO : SchedulerType::WorkStealing);
+        ThreadPool racing(3);
         std::atomic<int> accepted{0}, ran{0};
         std::promise<void> start;
         auto gate = start.get_future().share();
@@ -384,10 +220,6 @@ int main(int argc, char **) {
         else {
             lifecycle();
             worker_exit();
-            capacity(SchedulerType::FIFO);
-            capacity(SchedulerType::WorkStealing);
-            local_order(SchedulerType::FIFO);
-            local_order(SchedulerType::WorkStealing);
             algorithms();
             products();
         }

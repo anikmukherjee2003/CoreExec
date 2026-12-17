@@ -23,11 +23,9 @@ jobs:
       - run: cmake --build build -j 2
       - run: ctest --test-dir build --output-on-failure
       - run: python3 scripts/plot.py build/smoke.csv
-      - run: python3 scripts/compare.py build/comparison.csv
       - if: matrix.sanitizer == ''
         run: |
           cmake --install build --prefix "$PWD/install"
           cmake -S examples -B build-example -DCMAKE_PREFIX_PATH="$PWD/install"
           cmake --build build-example
-          build-example/example > build-example/result.txt
-          grep -qx 49 build-example/result.txt
+          test "$(build-example/example)" = 49

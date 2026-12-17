@@ -4,18 +4,6 @@ __pycache__/
 *.pyc
 /results/*
 !/results/reference/
-!/results/audit/
-!/results/schedulers/
-# Publish only the two reviewed runtime sweeps and their charts.
-!/results/runtime-audit/
-/results/runtime-audit/**
-!/results/runtime-audit/first.csv
-!/results/runtime-audit/reordered.csv
-!/results/runtime-audit/first/
-!/results/runtime-audit/reordered/
-!/results/runtime-audit/*/schedulers.svg
-!/results/runtime-audit/*/timing-fifo.svg
-!/results/runtime-audit/*/timing-stealing.svg
 .cache/
 .idea/
 .vscode/
