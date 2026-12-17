@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 664" role="img" aria-label="Matrix blocking">
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<g font-family="sans-serif" font-size="13" fill="#19334b">
+<text x="22" y="33" font-size="19" font-weight="bold">Matrix blocking</text>
+<text x="810" y="33" text-anchor="end">ms</text>
+<text x="22" y="69">256×256×256 · tile 8 · serial</text>
+<rect x="345" y="55" width="281.485" height="18" fill="#526da1"/>
+<text x="634.48" y="69">12.08</text>
+<text x="22" y="98">256×256×256 · tile 16 · serial</text>
+<rect x="345" y="84" width="237.478" height="18" fill="#526da1"/>
+<text x="590.48" y="98">10.19</text>
+<text x="22" y="127">256×256×256 · tile 32 · serial</text>
+<rect x="345" y="113" width="261.935" height="18" fill="#526da1"/>
+<text x="614.93" y="127">11.24</text>
+<text x="22" y="156">256×256×256 · tile 64 · serial</text>
+<rect x="345" y="142" width="236.986" height="18" fill="#526da1"/>
+<text x="589.99" y="156">10.17</text>
+<text x="22" y="185">256×256×256 · tile 8 · 1 worker</text>
+<rect x="345" y="171" width="385.000" height="18" fill="#007c79"/>
+<text x="738.00" y="185">16.53</text>
+<text x="22" y="214">256×256×256 · tile 16 · 1 worker</text>
+<rect x="345" y="200" width="250.504" height="18" fill="#007c79"/>
+<text x="603.50" y="214">10.75</text>
+<text x="22" y="243">256×256×256 · tile 32 · 1 worker</text>
+<rect x="345" y="229" width="317.293" height="18" fill="#007c79"/>
+<text x="670.29" y="243">13.62</text>
+<text x="22" y="272">256×256×256 · tile 64 · 1 worker</text>
+<rect x="345" y="258" width="252.246" height="18" fill="#007c79"/>
+<text x="605.25" y="272">10.83</text>
+<text x="22" y="301">256×256×256 · tile 8 · 2 workers</text>
+<rect x="345" y="287" width="163.458" height="18" fill="#007c79"/>
+<text x="516.46" y="301">7.016</text>
+<text x="22" y="330">256×256×256 · tile 16 · 2 workers</text>
+<rect x="345" y="316" width="102.980" height="18" fill="#007c79"/>
+<text x="455.98" y="330">4.42</text>
+<text x="22" y="359">256×256×256 · tile 32 · 2 workers</text>
+<rect x="345" y="345" width="108.847" height="18" fill="#007c79"/>
+<text x="461.85" y="359">4.672</text>
+<text x="22" y="388">256×256×256 · tile 64 · 2 workers</text>
+<rect x="345" y="374" width="98.024" height="18" fill="#007c79"/>
+<text x="451.02" y="388">4.208</text>
+<text x="22" y="417">256×256×256 · tile 8 · 4 workers</text>
+<rect x="345" y="403" width="123.848" height="18" fill="#007c79"/>
+<text x="476.85" y="417">5.316</text>
+<text x="22" y="446">256×256×256 · tile 16 · 4 workers</text>
+<rect x="345" y="432" width="102.160" height="18" fill="#007c79"/>
+<text x="455.16" y="446">4.385</text>
+<text x="22" y="475">256×256×256 · tile 32 · 4 workers</text>
+<rect x="345" y="461" width="90.864" height="18" fill="#007c79"/>
+<text x="443.86" y="475">3.9</text>
+<text x="22" y="504">256×256×256 · tile 64 · 4 workers</text>
+<rect x="345" y="490" width="73.241" height="18" fill="#007c79"/>
+<text x="426.24" y="504">3.144</text>
+<text x="22" y="533">256×256×256 · tile 8 · 8 workers</text>
+<rect x="345" y="519" width="74.329" height="18" fill="#007c79"/>
+<text x="427.33" y="533">3.191</text>
+<text x="22" y="562">256×256×256 · tile 16 · 8 workers</text>
+<rect x="345" y="548" width="58.762" height="18" fill="#007c79"/>
+<text x="411.76" y="562">2.522</text>
+<text x="22" y="591">256×256×256 · tile 32 · 8 workers</text>
+<rect x="345" y="577" width="49.389" height="18" fill="#007c79"/>
+<text x="402.39" y="591">2.12</text>
+<text x="22" y="620">256×256×256 · tile 64 · 8 workers</text>
+<rect x="345" y="606" width="53.450" height="18" fill="#007c79"/>
+<text x="406.45" y="620">2.294</text>
+</g></svg>

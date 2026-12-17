@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 316" role="img" aria-label="Atomic counter placement">
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<g font-family="sans-serif" font-size="13" fill="#19334b">
+<text x="22" y="33" font-size="19" font-weight="bold">Atomic counter placement</text>
+<text x="810" y="33" text-anchor="end">ms</text>
+<text x="22" y="69">500000 each · 1 worker · adjacent</text>
+<rect x="345" y="55" width="14.340" height="18" fill="#526da1"/>
+<text x="367.34" y="69">4.764</text>
+<text x="22" y="98">500000 each · 1 worker · separated</text>
+<rect x="345" y="84" width="17.507" height="18" fill="#007c79"/>
+<text x="370.51" y="98">5.816</text>
+<text x="22" y="127">500000 each · 2 workers · adjacent</text>
+<rect x="345" y="113" width="73.139" height="18" fill="#526da1"/>
+<text x="426.14" y="127">24.3</text>
+<text x="22" y="156">500000 each · 2 workers · separated</text>
+<rect x="345" y="142" width="17.870" height="18" fill="#007c79"/>
+<text x="370.87" y="156">5.936</text>
+<text x="22" y="185">500000 each · 4 workers · adjacent</text>
+<rect x="345" y="171" width="159.812" height="18" fill="#526da1"/>
+<text x="512.81" y="185">53.09</text>
+<text x="22" y="214">500000 each · 4 workers · separated</text>
+<rect x="345" y="200" width="31.770" height="18" fill="#007c79"/>
+<text x="384.77" y="214">10.55</text>
+<text x="22" y="243">500000 each · 8 workers · adjacent</text>
+<rect x="345" y="229" width="385.000" height="18" fill="#526da1"/>
+<text x="738.00" y="243">127.9</text>
+<text x="22" y="272">500000 each · 8 workers · separated</text>
+<rect x="345" y="258" width="50.151" height="18" fill="#007c79"/>
+<text x="403.15" y="272">16.66</text>
+</g></svg>

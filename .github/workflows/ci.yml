@@ -1,0 +1,33 @@
+name: Linux
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+        type: [Debug, Release]
+        sanitizer: ['']
+        include:
+          - {compiler: clang++, type: Debug, sanitizer: address}
+          - {compiler: clang++, type: Debug, sanitizer: undefined}
+          - {compiler: clang++, type: Debug, sanitizer: thread}
+    env:
+      CXX: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.type }} -DCOREEXEC_SANITIZER=${{ matrix.sanitizer }}
+      - run: cmake --build build -j 2
+      - run: ctest --test-dir build --output-on-failure
+      - run: python3 scripts/plot.py build/smoke.csv
+      - run: python3 scripts/compare.py build/comparison.csv
+      - if: matrix.sanitizer == ''
+        run: |
+          cmake --install build --prefix "$PWD/install"
+          cmake -S examples -B build-example -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-example
+          build-example/example > build-example/result.txt
+          grep -qx 49 build-example/result.txt

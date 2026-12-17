@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 316" role="img" aria-label="Speedup by worker count">
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<g font-family="sans-serif" font-size="13" fill="#19334b">
+<text x="22" y="33" font-size="19" font-weight="bold">Speedup by worker count</text>
+<text x="810" y="33" text-anchor="end">× serial rate</text>
+<text x="22" y="69">matrix · 256×256×256 · 1 worker</text>
+<rect x="345" y="55" width="77.523" height="18" fill="#007c79"/>
+<text x="430.52" y="69">0.933</text>
+<text x="22" y="98">matrix · 256×256×256 · 2 workers</text>
+<rect x="345" y="84" width="142.121" height="18" fill="#007c79"/>
+<text x="495.12" y="98">1.71</text>
+<text x="22" y="127">matrix · 256×256×256 · 4 workers</text>
+<rect x="345" y="113" width="258.552" height="18" fill="#007c79"/>
+<text x="611.55" y="127">3.112</text>
+<text x="22" y="156">matrix · 256×256×256 · 8 workers</text>
+<rect x="345" y="142" width="385.000" height="18" fill="#007c79"/>
+<text x="738.00" y="156">4.634</text>
+<text x="22" y="185">reduction · 1000000 · 1 worker</text>
+<rect x="345" y="171" width="52.183" height="18" fill="#007c79"/>
+<text x="405.18" y="185">0.628</text>
+<text x="22" y="214">reduction · 1000000 · 2 workers</text>
+<rect x="345" y="200" width="82.835" height="18" fill="#007c79"/>
+<text x="435.84" y="214">0.9969</text>
+<text x="22" y="243">reduction · 1000000 · 4 workers</text>
+<rect x="345" y="229" width="106.192" height="18" fill="#007c79"/>
+<text x="459.19" y="243">1.278</text>
+<text x="22" y="272">reduction · 1000000 · 8 workers</text>
+<rect x="345" y="258" width="33.257" height="18" fill="#007c79"/>
+<text x="386.26" y="272">0.4003</text>
+</g></svg>
