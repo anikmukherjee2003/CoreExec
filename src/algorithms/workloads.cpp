@@ -1,109 +1,148 @@
 #include "coreexec/workloads.hpp"
 #include "coreexec/parallel_reduce.hpp"
+#include <algorithm>
 #include <atomic>
 #include <limits>
+#include <memory>
 #include <numeric>
 #include <random>
+#include <stdexcept>
 
 namespace coreexec {
-Matrix::Matrix(std::size_t rows, std::size_t cols) : cols_(cols) {
-    if (!rows || !cols || rows > values_.max_size() / cols)
-        throw std::invalid_argument("invalid matrix dimensions");
+using namespace std;
+
+Matrix::Matrix(size_t rows, size_t cols) : cols_(cols) {
+    if (!rows || !cols || rows > values_.max_size() / cols) {
+        throw invalid_argument("invalid matrix dimensions");
+    }
     values_.resize(rows * cols);
 }
 
-Matrix generate_matrix(std::size_t rows, std::size_t cols, unsigned seed) {
-    Matrix a(rows, cols);
-    std::mt19937 gen(seed);
-    for (std::size_t i = 0; i < rows; ++i)
-        for (std::size_t j = 0; j < cols; ++j)
-            a[i][j] = static_cast<int>(gen() % 17) - 8;
-    return a;
+Matrix generate_matrix(size_t rows, size_t cols, unsigned seed) {
+    Matrix matrix(rows, cols);
+    mt19937 generator(seed);
+    for (size_t row = 0; row < rows; ++row) {
+        for (size_t col = 0; col < cols; ++col) {
+            matrix[row][col] = static_cast<int>(generator() % 17) - 8;
+        }
+    }
+    return matrix;
 }
 
 namespace {
-using Index = std::size_t;
-void naive(const Matrix &a, const Matrix &b, Matrix &out, Index begin, Index end) {
-    for (auto i = begin; i < end; ++i)
-        for (Index j = 0; j < b.cols(); ++j) {
-            double value = 0;
-            for (Index k = 0; k < a.cols(); ++k)
-                value += a[i][k] * b[k][j];
-            out[i][j] = value;
-        }
-}
+using Index = size_t;
 
-void blocked(const Matrix &a, const Matrix &b, Matrix &out, Index begin, Index end, Index tile) {
-    for (auto i = begin; i < end; ++i)
-        std::fill_n(out[i], b.cols(), 0.0);
-    for (auto ii = begin; ii < end;) {
-        const auto row_end = ii + std::min(tile, end - ii);
-        for (Index kk = 0; kk < a.cols();) {
-            const auto inner_end = kk + std::min(tile, a.cols() - kk);
-            for (Index jj = 0; jj < b.cols();) {
-                const auto col_end = jj + std::min(tile, b.cols() - jj);
-                for (auto i = ii; i < row_end; ++i)
-                    for (auto k = kk; k < inner_end; ++k) {
-                        const double x = a[i][k];
-                        for (auto j = jj; j < col_end; ++j)
-                            out[i][j] += x * b[k][j];
-                    }
-                jj = col_end;
+void multiply_naive(const Matrix &left, const Matrix &right, Matrix &output, Index first_row,
+                    Index last_row) {
+    for (Index row = first_row; row < last_row; ++row) {
+        for (Index col = 0; col < right.cols(); ++col) {
+            double value = 0.0;
+            for (Index inner = 0; inner < left.cols(); ++inner) {
+                value += left[row][inner] * right[inner][col];
             }
-            kk = inner_end;
+            output[row][col] = value;
         }
-        ii = row_end;
     }
 }
 
-template <Index N> struct alignas(64) Line {
-    std::atomic<std::uint64_t> counters[N];
+void multiply_blocked(const Matrix &left, const Matrix &right, Matrix &output, Index first_row,
+                      Index last_row, Index tile) {
+    for (Index row = first_row; row < last_row; ++row) {
+        fill_n(output[row], right.cols(), 0.0);
+    }
+
+    for (Index row_start = first_row; row_start < last_row;) {
+        const auto row_end = row_start + min(tile, last_row - row_start);
+        for (Index inner_start = 0; inner_start < left.cols();) {
+            const auto inner_end = inner_start + min(tile, left.cols() - inner_start);
+            for (Index col_start = 0; col_start < right.cols();) {
+                const auto col_end = col_start + min(tile, right.cols() - col_start);
+
+                // Traverse contiguous columns of the right and output matrices.
+                for (Index row = row_start; row < row_end; ++row) {
+                    for (Index inner = inner_start; inner < inner_end; ++inner) {
+                        const double value = left[row][inner];
+                        for (Index col = col_start; col < col_end; ++col) {
+                            output[row][col] += value * right[inner][col];
+                        }
+                    }
+                }
+
+                col_start = col_end;
+            }
+            inner_start = inner_end;
+        }
+        row_start = row_end;
+    }
+}
+
+constexpr Index cache_line_size = 64;
+
+template <Index CountersPerLine>
+struct alignas(cache_line_size) CounterLine {
+    atomic<uint64_t> counters[CountersPerLine];
 };
 
-template <Index N> std::uint64_t update(ThreadPool &pool, Index iterations) {
-    auto lines = std::make_unique<Line<N>[]>((pool.size() - 1) / N + 1);
-    for (Index i = 0; i < pool.size(); ++i)
-        lines[i / N].counters[i % N].store(0, std::memory_order_relaxed);
-    parallel_for(pool, 0, pool.size(), 1, [&](Index i) {
-        auto &counter = lines[i / N].counters[i % N];
-        for (Index j = 0; j < iterations; ++j)
-            counter.fetch_add(1, std::memory_order_relaxed);
+template <Index CountersPerLine>
+uint64_t update_counters(ThreadPool &pool, Index iterations) {
+    const auto line_count = (pool.size() - 1) / CountersPerLine + 1;
+    auto lines = make_unique<CounterLine<CountersPerLine>[]>(line_count);
+    for (Index index = 0; index < pool.size(); ++index) {
+        lines[index / CountersPerLine].counters[index % CountersPerLine].store(
+            0, memory_order_relaxed);
+    }
+
+    parallel_for(pool, 0, pool.size(), 1, [&](Index index) {
+        auto &counter = lines[index / CountersPerLine].counters[index % CountersPerLine];
+        for (Index iteration = 0; iteration < iterations; ++iteration) {
+            counter.fetch_add(1, memory_order_relaxed);
+        }
     });
-    std::uint64_t total = 0;
-    for (Index i = 0; i < pool.size(); ++i)
-        total += lines[i / N].counters[i % N].load(std::memory_order_relaxed);
+
+    uint64_t total = 0;
+    for (Index index = 0; index < pool.size(); ++index) {
+        total += lines[index / CountersPerLine].counters[index % CountersPerLine].load(
+            memory_order_relaxed);
+    }
     return total;
 }
 } // namespace
 
-void multiply(const Matrix &a, const Matrix &b, Matrix &out, ThreadPool *pool, Index tile,
+void multiply(const Matrix &left, const Matrix &right, Matrix &output, ThreadPool *pool, Index tile,
               Index rows_per_task) {
-    if (!a.rows() || a.cols() != b.rows() || out.rows() != a.rows() || out.cols() != b.cols() ||
-        &out == &a || &out == &b || !rows_per_task)
-        throw std::invalid_argument("incompatible matrix shapes, aliased output or zero row chunk");
-    auto run = [&](Index first, Index last) {
-        if (tile)
-            blocked(a, b, out, first, last, tile);
-        else
-            naive(a, b, out, first, last);
+    if (!left.rows() || left.cols() != right.rows() || output.rows() != left.rows() ||
+        output.cols() != right.cols() || &output == &left || &output == &right || !rows_per_task) {
+        throw invalid_argument("incompatible matrix shapes, aliased output or zero row chunk");
+    }
+
+    auto multiply_rows = [&](Index first, Index last) {
+        if (tile) {
+            multiply_blocked(left, right, output, first, last, tile);
+        } else {
+            multiply_naive(left, right, output, first, last);
+        }
     };
-    if (pool)
-        detail::chunks(*pool, 0, a.rows(), rows_per_task, run, [](auto &f) { f.get(); });
-    else
-        run(0, a.rows());
+    if (pool) {
+        detail::chunks(*pool, 0, left.rows(), rows_per_task, multiply_rows,
+                       [](auto &result) { result.get(); });
+    } else {
+        multiply_rows(0, left.rows());
+    }
 }
 
-std::int64_t sum(const Array &data) {
-    return std::accumulate(data.begin(), data.end(), std::int64_t{0});
-}
-std::int64_t sum(ThreadPool &pool, const Array &data, Index grain) {
-    return parallel_reduce(pool, 0, data.size(), grain, std::int64_t{0},
-                           [&](Index i) { return data[i]; });
+int64_t sum(const Array &data) {
+    return accumulate(data.begin(), data.end(), int64_t{0});
 }
 
-std::uint64_t count_updates(ThreadPool &pool, Index iterations, bool separated) {
-    if (iterations > std::numeric_limits<std::uint64_t>::max() / pool.size())
-        throw std::overflow_error("counter total too large");
-    return separated ? update<1>(pool, iterations) : update<8>(pool, iterations);
+int64_t sum(ThreadPool &pool, const Array &data, Index grain) {
+    return parallel_reduce(pool, 0, data.size(), grain, int64_t{0},
+                           [&](Index index) { return data[index]; });
+}
+
+uint64_t count_updates(ThreadPool &pool, Index iterations, bool separated) {
+    if (iterations > numeric_limits<uint64_t>::max() / pool.size()) {
+        throw overflow_error("counter total too large");
+    }
+    return separated ? update_counters<1>(pool, iterations) : update_counters<8>(pool, iterations);
 }
 } // namespace coreexec

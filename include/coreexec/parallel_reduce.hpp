@@ -1,7 +1,9 @@
 #pragma once
+
 #include "parallel_for.hpp"
 
 namespace coreexec {
+
 template <class T, class Map, class Combine = std::plus<>>
 T parallel_reduce(ThreadPool &pool, std::size_t first, std::size_t last, std::size_t grain, T init,
                   Map map, Combine combine = {}) {

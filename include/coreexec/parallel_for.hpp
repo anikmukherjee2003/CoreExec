@@ -1,33 +1,44 @@
 #pragma once
+
 #include "thread_pool.hpp"
 #include <algorithm>
 #include <stdexcept>
 
 namespace coreexec {
 namespace detail {
+
 // Drain even on partial submission or callback failure. Tasks borrow caller state.
 template <class F, class Consume>
 void chunks(ThreadPool &pool, std::size_t first, std::size_t last, std::size_t grain, F work,
             Consume consume) {
-    if (!grain || last < first)
+    if (!grain || last < first) {
         throw std::invalid_argument("invalid range or zero chunk size");
-    if (pool.is_worker())
+    }
+    if (pool.is_worker()) {
         throw std::logic_error("blocking algorithm called on its own pool");
-    using R = std::invoke_result_t<F &, std::size_t, std::size_t>;
-    std::vector<std::future<R>> pending;
-    pending.reserve((last - first) / grain + ((last - first) % grain != 0));
+    }
+    using Result = std::invoke_result_t<F &, std::size_t, std::size_t>;
+    std::vector<std::future<Result>> pending;
+
+    const auto length = last - first;
+    const auto chunk_count = length / grain + (length % grain != 0);
+    pending.reserve(chunk_count);
+
     try {
         while (first < last) {
             const auto end = first + std::min(grain, last - first);
             pending.push_back(pool.submit(std::ref(work), first, end));
             first = end;
         }
-        for (auto &result : pending)
+        for (auto &result : pending) {
             consume(result);
+        }
     } catch (...) {
-        for (auto &result : pending)
-            if (result.valid())
+        for (auto &result : pending) {
+            if (result.valid()) {
                 result.wait();
+            }
+        }
         throw;
     }
 }

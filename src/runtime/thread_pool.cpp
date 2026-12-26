@@ -2,74 +2,89 @@
 #include <stdexcept>
 
 namespace coreexec {
+using namespace std;
+
 thread_local const ThreadPool *ThreadPool::current_ = nullptr;
-ThreadPool::ThreadPool(std::size_t workers) : counts_(workers) {
-    if (!workers)
-        throw std::invalid_argument("worker count must be positive");
+
+ThreadPool::ThreadPool(size_t workers) : counts_(workers) {
+    if (!workers) {
+        throw invalid_argument("worker count must be positive");
+    }
+
     threads_.reserve(workers);
     try {
-        for (std::size_t i = 0; i < workers; ++i)
-            threads_.emplace_back(&ThreadPool::run, this, i);
+        for (size_t worker_index = 0; worker_index < workers; ++worker_index) {
+            threads_.emplace_back(&ThreadPool::run, this, worker_index);
+        }
     } catch (...) {
         shutdown();
         throw;
     }
 }
+
 ThreadPool::~ThreadPool() {
     shutdown();
 }
 
-void ThreadPool::enqueue(std::function<void()> task) {
+void ThreadPool::enqueue(function<void()> task) {
     {
-        std::lock_guard lock(mutex_);
-        if (closing_)
-            throw std::runtime_error("pool is closed");
-        queue_.push(std::move(task));
+        lock_guard lock(mutex_);
+        if (closing_) {
+            throw runtime_error("pool is closed");
+        }
+        queue_.push(move(task));
         ++submitted_;
     }
     ready_.notify_one();
 }
 
-void ThreadPool::run(std::size_t index) {
+void ThreadPool::run(size_t worker_index) {
     // Keep the marker through thread-local destruction. A destructor that
     // reenters shutdown must fail before waiting for its own join.
     current_ = this;
     for (;;) {
-        std::function<void()> task;
+        function<void()> task;
         {
-            std::unique_lock lock(mutex_);
+            unique_lock lock(mutex_);
             ready_.wait(lock, [this] { return closing_ || !queue_.empty(); });
-            if (queue_.empty())
+            if (queue_.empty()) {
                 break;
+            }
             task.swap(queue_.front());
             queue_.pop();
         }
+
         task();
+
         {
-            std::lock_guard lock(mutex_);
-            ++counts_[index];
+            lock_guard lock(mutex_);
+            ++counts_[worker_index];
             ++completed_;
         }
     }
 }
 
 void ThreadPool::shutdown() {
-    if (is_worker())
-        throw std::logic_error("worker cannot join its own pool");
-    std::call_once(joined_, [this] {
+    if (is_worker()) {
+        throw logic_error("worker cannot join its own pool");
+    }
+
+    call_once(joined_, [this] {
         {
-            std::lock_guard lock(mutex_);
+            lock_guard lock(mutex_);
             closing_ = true;
         }
         ready_.notify_all();
-        for (auto &thread : threads_)
+        for (auto &thread : threads_) {
             thread.join();
+        }
     });
 }
 
 Statistics ThreadPool::statistics() const {
-    std::lock_guard lock(mutex_);
-    return {submitted_, queue_.size(), submitted_ - completed_ - queue_.size(), completed_,
-            counts_};
+    lock_guard lock(mutex_);
+    const auto queued = queue_.size();
+    const auto active = submitted_ - completed_ - queued;
+    return {submitted_, queued, active, completed_, counts_};
 }
 } // namespace coreexec
